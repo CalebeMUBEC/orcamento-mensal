@@ -629,7 +629,7 @@ function monthFromBRDate(d){
 
 function buildVariaveis(){
   const mo = getMonth(currentMonth);
-  const txs = transactionsForMonth(currentMonth).filter(t=>!t.identificador||t.identificador==='C');
+  const txs = transactionsForMonth(currentMonth).filter(t=>t.identificador==='C');
   const sums = {};
   txs.forEach(t=>{ sums[t.categoria] = (sums[t.categoria]||0) + (parseFloat(t.saida)||0); });
   const tbody = document.getElementById('variaveisBody');
@@ -1130,7 +1130,7 @@ function updateTransaction(id, field, value){
   if(field==='saida') t[field] = parseFloat(value.replace(',','.'))||0;
   else if(field==='identificador'){
     t[field] = value.trim().toUpperCase();
-    if(t.identificador && t.identificador!=='C') t.categoria = '';
+    if(t.identificador!=='C') t.categoria = '';
   }
   else if(field==='mesRef') t[field] = parseMesRefInput(value);
   else t[field] = value;
@@ -1170,14 +1170,11 @@ function renderTransactions(){
   let rows = state.transactions.filter(t=>{
     if(search && !(t.descricao||'').toLowerCase().includes(search)) return false;
     if(fCat){
-      if(t.identificador && t.identificador!=='C') return false; // categoria so vale para transacoes suas (C)
+      if(t.identificador!=='C') return false; // categoria so vale para transacoes suas (C)
       if(t.categoria!==fCat) return false;
     }
     if(fCard && t.cartao!==fCard) return false;
-    if(fPessoa){
-      if(fPessoa==='C'){ if(t.identificador && t.identificador!=='C') return false; }
-      else if(t.identificador!==fPessoa) return false;
-    }
+    if(fPessoa && t.identificador!==fPessoa) return false;
     if(fMesRef && effectiveMonth(t)!==fMesRef) return false;
     return true;
   });
@@ -1204,7 +1201,7 @@ function renderTransactions(){
       <td><input class="editable" type="text" value="${t.saida}" onchange="updateTransaction('${t.id}','saida',this.value)"></td>
       <td><input class="editable" type="text" value="${(t.parcela||'').replace(/"/g,'&quot;')}" placeholder="ex: 2/12" onchange="updateTransaction('${t.id}','parcela',this.value)"></td>
       <td>${identSelectHTML(t.identificador, `updateTransaction('${t.id}','identificador',this.value)`)}</td>
-      <td>${(!t.identificador||t.identificador==='C') ? selectHTML(state.categories, t.categoria, `updateTransaction('${t.id}','categoria',this.value)`) : '<span style="opacity:.5;">—</span>'}</td>
+      <td>${t.identificador==='C' ? selectHTML(state.categories, t.categoria, `updateTransaction('${t.id}','categoria',this.value)`) : '<span style="opacity:.5;" title="Defina o Identificador como C para poder categorizar">—</span>'}</td>
       <td>${selectHTML(state.cards, t.cartao, `updateTransaction('${t.id}','cartao',this.value)`)}</td>
       <td><input class="editable" type="text" value="${t.mesRef||''}" placeholder="ex: 01/2027" title="Mês/fatura em que essa compra deve entrar (deixe vazio para usar a data)" onchange="updateTransaction('${t.id}','mesRef',this.value)"></td>
       <td class="row-actions"><button onclick="removeTransaction('${t.id}')">✕</button></td>
