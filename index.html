@@ -1174,7 +1174,10 @@ function renderTransactions(){
       if(t.categoria!==fCat) return false;
     }
     if(fCard && t.cartao!==fCard) return false;
-    if(fPessoa && t.identificador!==fPessoa) return false;
+    if(fPessoa){
+      if(fPessoa==='C'){ if(t.identificador && t.identificador!=='C') return false; }
+      else if(t.identificador!==fPessoa) return false;
+    }
     if(fMesRef && effectiveMonth(t)!==fMesRef) return false;
     return true;
   });
