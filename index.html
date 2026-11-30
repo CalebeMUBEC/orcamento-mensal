@@ -576,7 +576,7 @@ function removeRow(key, idx){
 }
 function updateRow(key, idx, field, value, isNumber){
   const mo = getMonth(currentMonth);
-  mo[key][idx][field] = isNumber ? (parseFloat(value.replace(',','.'))||0) : value;
+  mo[key][idx][field] = isNumber ? parseBRNumber(value) : value;
   saveState();
   renderDashboard();
 }
@@ -646,6 +646,19 @@ function buildVariaveis(){
       <td class="row-actions"><button onclick="removeCategory('${cat}')">✕</button></td>`;
     tbody.appendChild(tr);
   });
+  // transacoes com categoria que nao existe mais na lista (removida/renomeada) ou em branco
+  // continuam contando no total, em vez de sumir silenciosamente da soma
+  const outras = Object.keys(sums).filter(c=>!state.categories.includes(c));
+  if(outras.length){
+    const saiOutras = outras.reduce((s,c)=>s+sums[c],0);
+    saiTotal += saiOutras;
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td title="Transações com categoria removida, renomeada ou sem categoria definida">Outras / sem categoria</td>
+      <td>—</td>
+      <td>${fmtBRL(saiOutras)}</td>
+      <td></td>`;
+    tbody.appendChild(tr);
+  }
   document.getElementById('variaveisOrcTotal').textContent = fmtBRL(orcTotal);
   document.getElementById('variaveisSaiTotal').textContent = fmtBRL(saiTotal);
   return {orcTotal, saiTotal};
@@ -670,7 +683,7 @@ function applyFixasVisibility(){
   }
 }
 function updateVarOrc(cat, value){
-  getMonth(currentMonth).variaveisOrcamento[cat] = parseFloat(value.replace(',','.'))||0;
+  getMonth(currentMonth).variaveisOrcamento[cat] = parseBRNumber(value);
   saveState();
   renderDashboard();
 }
@@ -865,7 +878,15 @@ function removePessoa(id){
 function updatePessoaField(id, field, value){
   const p = state.people.find(p=>p.id===id);
   if(!p) return;
-  p[field] = field==='identificador' ? value.trim().toUpperCase() : value.trim();
+  if(field==='identificador'){
+    const novo = value.trim().toUpperCase();
+    if(!novo){ alert('O identificador não pode ficar em branco.'); renderPessoas(); return; }
+    if(novo==='C'){ alert('O identificador "C" é reservado para a Calebe (você).'); renderPessoas(); return; }
+    if(state.people.some(other=>other.id!==id && other.identificador===novo)){ alert('Já existe uma pessoa com esse identificador.'); renderPessoas(); return; }
+    p.identificador = novo;
+  } else {
+    p[field] = value.trim();
+  }
   saveState();
   renderPessoas();
   renderTransactions();
@@ -1118,16 +1139,19 @@ function parseMesRefInput(v){
   v = (v||'').trim();
   if(!v) return '';
   let m = v.match(/^(\d{4})[\/-](\d{1,2})$/);
-  if(m) return m[1]+'-'+m[2].padStart(2,'0');
+  if(m && +m[2]>=1 && +m[2]<=12) return m[1]+'-'+m[2].padStart(2,'0');
   m = v.match(/^(\d{1,2})[\/-](\d{4})$/);
-  if(m) return m[2]+'-'+m[1].padStart(2,'0');
-  return v;
+  if(m && +m[1]>=1 && +m[1]<=12) return m[2]+'-'+m[1].padStart(2,'0');
+  // formato nao reconhecido: ignora em vez de guardar um valor que faria a
+  // transacao sumir dos totais de todo mes (nao bate com nenhum "YYYY-MM")
+  alert('Mês/fatura "'+v+'" não foi reconhecido e será ignorado. Use o formato MM/AAAA (ex: 01/2027).');
+  return '';
 }
 
 function updateTransaction(id, field, value){
   const t = state.transactions.find(t=>t.id===id);
   if(!t) return;
-  if(field==='saida') t[field] = parseFloat(value.replace(',','.'))||0;
+  if(field==='saida') t[field] = parseBRNumber(value);
   else if(field==='identificador'){
     t[field] = value.trim().toUpperCase();
     if(t.identificador!=='C') t.categoria = '';
