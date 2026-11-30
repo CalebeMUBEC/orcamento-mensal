@@ -340,6 +340,7 @@ select option{ background:var(--bg1); color:var(--text); }
             <th data-sort="identificador">Identificador ⇅</th>
             <th data-sort="categoria">Categoria ⇅</th>
             <th data-sort="cartao">Cartão ⇅</th>
+            <th data-sort="mesRef">Mês Fatura ⇅</th>
             <th></th>
           </tr>
         </thead>
@@ -391,6 +392,13 @@ select option{ background:var(--bg1); color:var(--text); }
         <option value="">— não forçar (usar coluna Cartão, se houver) —</option>
       </select>
     </div>
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;">
+      <label style="font-size:0.82rem;color:var(--text-muted);white-space:nowrap;">Lançar todas no mês/fatura:</label>
+      <input type="month" id="pasteMesRef" style="flex:1;border:none;background:rgba(127,127,170,0.12);padding:9px 12px;border-radius:10px;color:var(--text);font-family:inherit;">
+    </div>
+    <p style="color:var(--text-muted);font-size:0.75rem;margin-top:-6px;margin-bottom:10px;">
+      Use isso quando a compra for de um mês mas a fatura cair em outro — deixe em branco para usar o mês da própria data.
+    </p>
     <textarea id="pasteArea" rows="8" placeholder="Cole aqui (Ctrl+V) as linhas copiadas do Excel..." style="width:100%;resize:vertical;border:none;background:rgba(127,127,170,0.12);padding:10px 12px;border-radius:10px;color:var(--text);font-family:inherit;font-size:0.85rem;"></textarea>
     <div id="pastePreview" style="font-size:0.78rem;color:var(--text-muted);margin-top:8px;min-height:18px;"></div>
     <button class="btn-primary" style="width:100%;margin-top:10px;" onclick="importPastedData()">Importar Transações</button>
@@ -594,7 +602,7 @@ function addCategoryPrompt(){
 }
 
 function transactionsForMonth(m){
-  return state.transactions.filter(t=> (t.data||'').slice(0,7)===m || monthFromBRDate(t.data)===m);
+  return state.transactions.filter(t=> t.mesRef ? t.mesRef===m : ((t.data||'').slice(0,7)===m || monthFromBRDate(t.data)===m));
 }
 function monthFromBRDate(d){
   if(!d) return '';
@@ -774,7 +782,8 @@ function addTransaction(){
     categoria: state.categories[0]||'',
     cartao: state.cards[0]||'',
     identificador: '',
-    parcela: ''
+    parcela: '',
+    mesRef: ''
   });
   saveState();
   renderTransactions();
@@ -898,6 +907,7 @@ function openPasteModal(prefill){
   area.value = prefill || '';
   const selCartao = document.getElementById('pasteCartaoTodos');
   selCartao.innerHTML = '<option value="">— não forçar (usar coluna Cartão, se houver) —</option>' + state.cards.map(c=>`<option value="${c}">${c}</option>`).join('');
+  document.getElementById('pasteMesRef').value = '';
   document.getElementById('pasteModal').classList.add('active');
   document.getElementById('pastePreview').textContent = prefill ? parsePastedRows(prefill).length+' linha(s) detectada(s).' : '';
   setTimeout(()=>area.focus(), 50);
@@ -985,6 +995,7 @@ function importPastedData(){
   const rows = parsePastedRows(text);
   if(!rows.length){ alert('Nenhuma linha válida encontrada para importar.'); return; }
   const cartaoForcado = document.getElementById('pasteCartaoTodos').value;
+  const mesRefForcado = document.getElementById('pasteMesRef').value;
   rows.forEach(r=>{
     const categoria = r.categoria || state.categories[0] || '';
     const cartao = cartaoForcado || r.cartao || state.cards[0] || '';
@@ -1005,7 +1016,8 @@ function importPastedData(){
       categoria: categoria,
       cartao: cartao,
       identificador: identificador,
-      parcela: r.parcela || ''
+      parcela: r.parcela || '',
+      mesRef: mesRefForcado || ''
     });
   });
   saveState();
@@ -1092,6 +1104,7 @@ function renderTransactions(){
       <td>${identSelectHTML(t.identificador, `updateTransaction('${t.id}','identificador',this.value)`)}</td>
       <td>${(!t.identificador||t.identificador==='C') ? selectHTML(state.categories, t.categoria, `updateTransaction('${t.id}','categoria',this.value)`) : '<span style="opacity:.5;">—</span>'}</td>
       <td>${selectHTML(state.cards, t.cartao, `updateTransaction('${t.id}','cartao',this.value)`)}</td>
+      <td><input class="editable" type="month" value="${t.mesRef||''}" title="Mês/fatura em que essa compra deve entrar (deixe vazio para usar a data)" onchange="updateTransaction('${t.id}','mesRef',this.value)"></td>
       <td class="row-actions"><button onclick="removeTransaction('${t.id}')">✕</button></td>
     `;
     tbody.appendChild(tr);
