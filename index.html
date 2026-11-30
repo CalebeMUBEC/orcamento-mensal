@@ -328,6 +328,7 @@ select option{ background:var(--bg1); color:var(--text); }
         <select id="txFilterMesRef"><option value="">Todos meses (fatura)</option></select>
         <button class="btn-ghost" onclick="openManageModal('categoria')">⚙ Categorias</button>
         <button class="btn-ghost" onclick="openManageModal('cartao')">⚙ Cartões</button>
+        <button class="btn-ghost" onclick="openLixeiraModal()">🗑 Lixeira</button>
         <button class="btn-ghost" onclick="openPasteModal()">📋 Colar do Excel</button>
         <button class="btn-primary" onclick="addTransaction()">+ Nova Transação</button>
       </div>
@@ -396,7 +397,7 @@ select option{ background:var(--bg1); color:var(--text); }
     </div>
     <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;">
       <label style="font-size:0.82rem;color:var(--text-muted);white-space:nowrap;">Lançar todas no mês/fatura:</label>
-      <input type="month" id="pasteMesRef" style="flex:1;border:none;background:rgba(127,127,170,0.12);padding:9px 12px;border-radius:10px;color:var(--text);font-family:inherit;">
+      <input type="text" id="pasteMesRef" placeholder="ex: 01/2027 ou 2027-01" style="flex:1;border:none;background:rgba(127,127,170,0.12);padding:9px 12px;border-radius:10px;color:var(--text);font-family:inherit;">
     </div>
     <p style="color:var(--text-muted);font-size:0.75rem;margin-top:-6px;margin-bottom:10px;">
       Use isso quando a compra for de um mês mas a fatura cair em outro — deixe em branco para usar o mês da própria data.
@@ -404,6 +405,17 @@ select option{ background:var(--bg1); color:var(--text); }
     <textarea id="pasteArea" rows="8" placeholder="Cole aqui (Ctrl+V) as linhas copiadas do Excel..." style="width:100%;resize:vertical;border:none;background:rgba(127,127,170,0.12);padding:10px 12px;border-radius:10px;color:var(--text);font-family:inherit;font-size:0.85rem;"></textarea>
     <div id="pastePreview" style="font-size:0.78rem;color:var(--text-muted);margin-top:8px;min-height:18px;"></div>
     <button class="btn-primary" style="width:100%;margin-top:10px;" onclick="importPastedData()">Importar Transações</button>
+  </div>
+</div>
+
+<div class="modal-overlay" id="lixeiraModal">
+  <div class="modal" style="width:480px;">
+    <span class="modal-close" onclick="closeLixeiraModal()">✕</span>
+    <h3>Lixeira de Transações</h3>
+    <p style="color:var(--text-muted);font-size:0.82rem;margin-top:-6px;">
+      Transações excluídas ficam guardadas aqui para você poder restaurar se apagar por engano.
+    </p>
+    <div id="lixeiraBody" style="max-height:400px;overflow-y:auto;margin-top:10px;"></div>
   </div>
 </div>
 
@@ -443,6 +455,7 @@ function defaultState(){
     people: [],
     months: {},
     transactions: [],
+    deletedTransactions: [],
     ui: { fixasCollapsed: true }
   };
 }
@@ -480,6 +493,7 @@ function loadState(){
     if(raw){
       const parsed = JSON.parse(raw);
       if(!parsed.people) parsed.people = [];
+      if(!parsed.deletedTransactions) parsed.deletedTransactions = [];
       if(!parsed.ui) parsed.ui = { fixasCollapsed: true };
       if(parsed.ui.fixasCollapsed===undefined) parsed.ui.fixasCollapsed = true;
       return parsed;
@@ -1012,7 +1026,7 @@ function importPastedData(){
   const rows = parsePastedRows(text);
   if(!rows.length){ alert('Nenhuma linha válida encontrada para importar.'); return; }
   const cartaoForcado = document.getElementById('pasteCartaoTodos').value;
-  const mesRefForcado = document.getElementById('pasteMesRef').value;
+  const mesRefForcado = parseMesRefInput(document.getElementById('pasteMesRef').value);
   rows.forEach(r=>{
     const categoria = r.categoria || state.categories[0] || '';
     const cartao = cartaoForcado || r.cartao || state.cards[0] || '';
@@ -1045,10 +1059,71 @@ function importPastedData(){
 }
 
 function removeTransaction(id){
+  const t = state.transactions.find(t=>t.id===id);
+  if(!t) return;
   state.transactions = state.transactions.filter(t=>t.id!==id);
+  if(!state.deletedTransactions) state.deletedTransactions = [];
+  state.deletedTransactions.unshift({ ...t, deletedAt: new Date().toISOString() });
+  if(state.deletedTransactions.length>200) state.deletedTransactions.length = 200;
   saveState();
   renderTransactions();
 }
+
+function openLixeiraModal(){
+  renderLixeira();
+  document.getElementById('lixeiraModal').classList.add('active');
+}
+function closeLixeiraModal(){ document.getElementById('lixeiraModal').classList.remove('active'); }
+document.getElementById('lixeiraModal').addEventListener('click', (e)=>{
+  if(e.target.id==='lixeiraModal') closeLixeiraModal();
+});
+function renderLixeira(){
+  if(!state.deletedTransactions) state.deletedTransactions = [];
+  const body = document.getElementById('lixeiraBody');
+  if(!state.deletedTransactions.length){
+    body.innerHTML = '<p style="color:var(--text-muted);font-size:0.85rem;">Nenhuma transação excluída.</p>';
+    return;
+  }
+  body.innerHTML = state.deletedTransactions.map(t=>`
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;background:rgba(127,127,170,0.08);border-radius:10px;padding:10px 12px;margin-bottom:8px;">
+      <div style="min-width:0;">
+        <div style="font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${(t.descricao||'(sem descrição)').replace(/</g,'&lt;')}</div>
+        <div style="font-size:0.78rem;color:var(--text-muted);">${t.data||''} · ${fmtBRL(parseFloat(t.saida)||0)}</div>
+      </div>
+      <div style="display:flex;gap:6px;flex-shrink:0;">
+        <button class="btn-ghost" style="padding:6px 10px;font-size:0.78rem;" onclick="restoreTransaction('${t.id}')">↺ Restaurar</button>
+        <button class="btn-ghost" style="padding:6px 10px;font-size:0.78rem;color:var(--bad);" onclick="purgeDeletedTransaction('${t.id}')">✕ Excluir de vez</button>
+      </div>
+    </div>
+  `).join('');
+}
+function restoreTransaction(id){
+  const idx = state.deletedTransactions.findIndex(t=>t.id===id);
+  if(idx===-1) return;
+  const [t] = state.deletedTransactions.splice(idx,1);
+  delete t.deletedAt;
+  state.transactions.push(t);
+  saveState();
+  renderLixeira();
+  renderTransactions();
+  renderDashboard();
+}
+function purgeDeletedTransaction(id){
+  if(!confirm('Excluir essa transação definitivamente? Isso não pode ser desfeito.')) return;
+  state.deletedTransactions = state.deletedTransactions.filter(t=>t.id!==id);
+  saveState();
+  renderLixeira();
+}
+function parseMesRefInput(v){
+  v = (v||'').trim();
+  if(!v) return '';
+  let m = v.match(/^(\d{4})[\/-](\d{1,2})$/);
+  if(m) return m[1]+'-'+m[2].padStart(2,'0');
+  m = v.match(/^(\d{1,2})[\/-](\d{4})$/);
+  if(m) return m[2]+'-'+m[1].padStart(2,'0');
+  return v;
+}
+
 function updateTransaction(id, field, value){
   const t = state.transactions.find(t=>t.id===id);
   if(!t) return;
@@ -1057,6 +1132,7 @@ function updateTransaction(id, field, value){
     t[field] = value.trim().toUpperCase();
     if(t.identificador && t.identificador!=='C') t.categoria = '';
   }
+  else if(field==='mesRef') t[field] = parseMesRefInput(value);
   else t[field] = value;
   saveState();
   renderTransactions();
@@ -1124,7 +1200,7 @@ function renderTransactions(){
       <td>${identSelectHTML(t.identificador, `updateTransaction('${t.id}','identificador',this.value)`)}</td>
       <td>${(!t.identificador||t.identificador==='C') ? selectHTML(state.categories, t.categoria, `updateTransaction('${t.id}','categoria',this.value)`) : '<span style="opacity:.5;">—</span>'}</td>
       <td>${selectHTML(state.cards, t.cartao, `updateTransaction('${t.id}','cartao',this.value)`)}</td>
-      <td><input class="editable" type="month" value="${t.mesRef||''}" title="Mês/fatura em que essa compra deve entrar (deixe vazio para usar a data)" onchange="updateTransaction('${t.id}','mesRef',this.value)"></td>
+      <td><input class="editable" type="text" value="${t.mesRef||''}" placeholder="ex: 01/2027" title="Mês/fatura em que essa compra deve entrar (deixe vazio para usar a data)" onchange="updateTransaction('${t.id}','mesRef',this.value)"></td>
       <td class="row-actions"><button onclick="removeTransaction('${t.id}')">✕</button></td>
     `;
     tbody.appendChild(tr);
