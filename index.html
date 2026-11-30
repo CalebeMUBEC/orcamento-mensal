@@ -325,6 +325,7 @@ select option{ background:var(--bg1); color:var(--text); }
         <select id="txFilterCategoria"><option value="">Todas categorias</option></select>
         <select id="txFilterCartao"><option value="">Todos cartões</option></select>
         <select id="txFilterPessoa"><option value="">Todas pessoas</option></select>
+        <select id="txFilterMesRef"><option value="">Todos meses (fatura)</option></select>
         <button class="btn-ghost" onclick="openManageModal('categoria')">⚙ Categorias</button>
         <button class="btn-ghost" onclick="openManageModal('cartao')">⚙ Cartões</button>
         <button class="btn-ghost" onclick="openPasteModal()">📋 Colar do Excel</button>
@@ -763,15 +764,30 @@ function renderDashboard(){
 }
 
 /* ---------- TRANSACTIONS ---------- */
+function effectiveMonth(t){
+  return t.mesRef || monthFromBRDate(t.data) || (t.data||'').slice(0,7);
+}
+
+const MES_NOMES = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+function monthLabel(m){
+  const [y,mm] = (m||'').split('-');
+  if(!y||!mm) return m;
+  const idx = parseInt(mm,10)-1;
+  return (MES_NOMES[idx]||mm)+' de '+y;
+}
+
 function refreshFilterOptions(){
   const selCat = document.getElementById('txFilterCategoria');
   const selCard = document.getElementById('txFilterCartao');
   const selPessoa = document.getElementById('txFilterPessoa');
-  const curCat = selCat.value, curCard = selCard.value, curPessoa = selPessoa.value;
+  const selMesRef = document.getElementById('txFilterMesRef');
+  const curCat = selCat.value, curCard = selCard.value, curPessoa = selPessoa.value, curMesRef = selMesRef.value;
   selCat.innerHTML = '<option value="">Todas categorias</option>' + state.categories.map(c=>`<option value="${c}">${c}</option>`).join('');
   selCard.innerHTML = '<option value="">Todos cartões</option>' + state.cards.map(c=>`<option value="${c}">${c}</option>`).join('');
   selPessoa.innerHTML = '<option value="">Todas pessoas</option><option value="C">C - Calebe (você)</option>' + (state.people||[]).filter(p=>p.identificador!=='C').map(p=>`<option value="${p.identificador}">${p.identificador} - ${p.nome}</option>`).join('');
-  selCat.value = curCat; selCard.value = curCard; selPessoa.value = curPessoa;
+  const meses = Array.from(new Set(state.transactions.map(effectiveMonth).filter(Boolean))).sort();
+  selMesRef.innerHTML = '<option value="">Todos meses (fatura)</option>' + meses.map(m=>`<option value="${m}">${monthLabel(m)}</option>`).join('');
+  selCat.value = curCat; selCard.value = curCard; selPessoa.value = curPessoa; selMesRef.value = curMesRef;
 }
 
 function addTransaction(){
@@ -1051,6 +1067,7 @@ document.getElementById('txSearch').addEventListener('input', renderTransactions
 document.getElementById('txFilterCategoria').addEventListener('change', renderTransactions);
 document.getElementById('txFilterCartao').addEventListener('change', renderTransactions);
 document.getElementById('txFilterPessoa').addEventListener('change', renderTransactions);
+document.getElementById('txFilterMesRef').addEventListener('change', renderTransactions);
 document.querySelectorAll('#txTable thead th[data-sort]').forEach(th=>{
   th.addEventListener('click', ()=>{
     const key = th.dataset.sort;
@@ -1072,12 +1089,14 @@ function renderTransactions(){
   const fCat = document.getElementById('txFilterCategoria').value;
   const fCard = document.getElementById('txFilterCartao').value;
   const fPessoa = document.getElementById('txFilterPessoa').value;
+  const fMesRef = document.getElementById('txFilterMesRef').value;
 
   let rows = state.transactions.filter(t=>{
     if(search && !(t.descricao||'').toLowerCase().includes(search)) return false;
     if(fCat && t.categoria!==fCat) return false;
     if(fCard && t.cartao!==fCard) return false;
     if(fPessoa && t.identificador!==fPessoa) return false;
+    if(fMesRef && effectiveMonth(t)!==fMesRef) return false;
     return true;
   });
 
