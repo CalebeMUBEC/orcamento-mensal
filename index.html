@@ -613,7 +613,7 @@ function monthFromBRDate(d){
 
 function buildVariaveis(){
   const mo = getMonth(currentMonth);
-  const txs = transactionsForMonth(currentMonth);
+  const txs = transactionsForMonth(currentMonth).filter(t=>!t.identificador||t.identificador==='C');
   const sums = {};
   txs.forEach(t=>{ sums[t.categoria] = (sums[t.categoria]||0) + (parseFloat(t.saida)||0); });
   const tbody = document.getElementById('variaveisBody');
