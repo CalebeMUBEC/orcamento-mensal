@@ -1169,7 +1169,10 @@ function renderTransactions(){
 
   let rows = state.transactions.filter(t=>{
     if(search && !(t.descricao||'').toLowerCase().includes(search)) return false;
-    if(fCat && t.categoria!==fCat) return false;
+    if(fCat){
+      if(t.identificador && t.identificador!=='C') return false; // categoria so vale para transacoes suas (C)
+      if(t.categoria!==fCat) return false;
+    }
     if(fCard && t.cartao!==fCard) return false;
     if(fPessoa && t.identificador!==fPessoa) return false;
     if(fMesRef && effectiveMonth(t)!==fMesRef) return false;
