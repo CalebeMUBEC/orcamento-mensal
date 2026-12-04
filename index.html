@@ -329,6 +329,7 @@ select option{ background:var(--bg1); color:var(--text); }
         <button class="btn-ghost" onclick="openManageModal('categoria')">⚙ Categorias</button>
         <button class="btn-ghost" onclick="openManageModal('cartao')">⚙ Cartões</button>
         <button class="btn-ghost" onclick="openLixeiraModal()">🗑 Lixeira</button>
+        <button class="btn-ghost" onclick="openDuplicadasModal()">🔍 Duplicadas</button>
         <button class="btn-ghost" onclick="openPasteModal()">📋 Colar do Excel</button>
         <button class="btn-primary" onclick="addTransaction()">+ Nova Transação</button>
       </div>
@@ -416,6 +417,17 @@ select option{ background:var(--bg1); color:var(--text); }
       Transações excluídas ficam guardadas aqui para você poder restaurar se apagar por engano.
     </p>
     <div id="lixeiraBody" style="max-height:400px;overflow-y:auto;margin-top:10px;"></div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="duplicadasModal">
+  <div class="modal" style="width:520px;">
+    <span class="modal-close" onclick="closeDuplicadasModal()">✕</span>
+    <h3>Possíveis Transações Duplicadas</h3>
+    <p style="color:var(--text-muted);font-size:0.82rem;margin-top:-6px;">
+      Transações com a mesma data, descrição e valor — comum quando a mesma planilha é colada mais de uma vez. Revise e apague as que forem duplicatas reais.
+    </p>
+    <div id="duplicadasBody" style="max-height:420px;overflow-y:auto;margin-top:10px;"></div>
   </div>
 </div>
 
@@ -1046,6 +1058,12 @@ function importPastedData(){
   const text = document.getElementById('pasteArea').value;
   const rows = parsePastedRows(text);
   if(!rows.length){ alert('Nenhuma linha válida encontrada para importar.'); return; }
+  const existentes = new Set(state.transactions.map(t=>t.data+'|'+(t.descricao||'').trim().toLowerCase()+'|'+(parseFloat(t.saida)||0)));
+  const possiveisDuplicadas = rows.filter(r=>existentes.has((r.data||'')+'|'+(r.descricao||'').trim().toLowerCase()+'|'+(r.saida||0))).length;
+  if(possiveisDuplicadas>0){
+    const prosseguir = confirm(`${possiveisDuplicadas} de ${rows.length} linha(s) colada(s) parecem já existir (mesma data, descrição e valor). Isso pode duplicar o total. Importar mesmo assim?`);
+    if(!prosseguir) return;
+  }
   const cartaoForcado = document.getElementById('pasteCartaoTodos').value;
   const mesRefForcado = parseMesRefInput(document.getElementById('pasteMesRef').value);
   rows.forEach(r=>{
@@ -1134,6 +1152,48 @@ function purgeDeletedTransaction(id){
   state.deletedTransactions = state.deletedTransactions.filter(t=>t.id!==id);
   saveState();
   renderLixeira();
+}
+
+function findDuplicateGroups(){
+  const groups = {};
+  state.transactions.forEach(t=>{
+    const key = (t.data||'')+'|'+(t.descricao||'').trim().toLowerCase()+'|'+(parseFloat(t.saida)||0);
+    if(!groups[key]) groups[key] = [];
+    groups[key].push(t);
+  });
+  return Object.values(groups).filter(g=>g.length>1);
+}
+
+function openDuplicadasModal(){
+  renderDuplicadas();
+  document.getElementById('duplicadasModal').classList.add('active');
+}
+function closeDuplicadasModal(){ document.getElementById('duplicadasModal').classList.remove('active'); }
+document.getElementById('duplicadasModal').addEventListener('click', (e)=>{
+  if(e.target.id==='duplicadasModal') closeDuplicadasModal();
+});
+function renderDuplicadas(){
+  const body = document.getElementById('duplicadasBody');
+  const groups = findDuplicateGroups();
+  if(!groups.length){
+    body.innerHTML = '<p style="color:var(--text-muted);font-size:0.85rem;">Nenhuma duplicata encontrada.</p>';
+    return;
+  }
+  body.innerHTML = groups.map(g=>`
+    <div style="background:rgba(255,107,129,0.08);border-radius:10px;padding:10px 12px;margin-bottom:10px;">
+      <div style="font-weight:700;font-size:0.82rem;margin-bottom:6px;">${(g[0].descricao||'(sem descrição)').replace(/</g,'&lt;')} — ${g[0].data} — ${fmtBRL(parseFloat(g[0].saida)||0)} <span style="color:var(--bad);">(${g.length}x)</span></div>
+      ${g.map(t=>`
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:4px 0;font-size:0.78rem;color:var(--text-muted);">
+          <span>Identificador: ${t.identificador||'—'} · Categoria: ${t.categoria||'—'} · Cartão: ${t.cartao||'—'}</span>
+          <button class="btn-ghost" style="padding:4px 8px;font-size:0.72rem;" onclick="removeTransactionFromDuplicadas('${t.id}')">✕ Excluir essa</button>
+        </div>
+      `).join('')}
+    </div>
+  `).join('');
+}
+function removeTransactionFromDuplicadas(id){
+  removeTransaction(id);
+  renderDuplicadas();
 }
 function parseMesRefInput(v){
   v = (v||'').trim();
